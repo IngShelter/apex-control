@@ -1,0 +1,22 @@
+[Unit]
+Description=Assetto Corsa Live Telemetry dashboard
+Documentation=https://github.com/compujuckel/AssettoServer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ac-live-telemetry/server
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/opt/ac-live-telemetry/server/.env
+ExecStart=/opt/ac-live-telemetry/server/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+StateDirectory=ac-livedash
+# The plugin talks UDP to AssettoServer on loopback only.
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>AC Live Telemetry — Pitwall</title>
+<link rel="stylesheet" href="/static/css/dashboard.css?v=20261217-racecontrol">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="conn-dot"></span>
+      <h1 id="track-title">Pitwall</h1>
+    </div>
+    <nav class="views" aria-label="Pitwall Views">
+      <button class="view-tab is-active" data-view="live">Live Pitwall</button>
+      <button class="view-tab" data-view="race">Race Control</button>
+      <button class="view-tab" data-view="compare">Driver Comparison</button>
+      <button class="view-tab" data-view="strategy">Pit Strategy &amp; Fuel</button>
+      <button class="view-tab" data-view="history">Session History</button>
+    </nav>
+    <div class="status-block">
+      <a class="btn btn-install" id="install-bridge-btn" href="/downloads/AC-Driver-Setup.cmd" download="AC-Driver-Setup.cmd" title="One-click setup: installs LiveDashBridge and the server car pack">Auto Install</a>
+      <a class="btn btn-pack" id="car-pack-btn" href="/static/downloads/cars/a3dr_viper_rt10.zip" download="a3dr_viper_rt10.zip" title="Download the Dodge Viper mod used by this server">Car Pack</a>
+      <a class="btn btn-join" id="join-server-btn" href="#" target="_blank" rel="noopener" title="Join the server via Content Manager">Join Server</a>
+      <a class="btn btn-discord" id="discord-btn" href="#" target="_blank" rel="noopener" title="Open the pitwall Discord channel" hidden>Discord</a>
+      <span class="badge-status" id="live-badge"><span class="dot"></span><span id="live-badge-text">CONNECTING</span></span>
+      <span class="mono-sm" id="header-track-info">&mdash;</span>
+    </div>
+  </header>
+
+  <!-- ============================================================ LIVE -->
+  <section class="view" id="view-live">
+    <main class="live-grid">
+      <section class="card map-card">
+        <header class="card-head">
+          <div>
+            <h2>Track Map</h2>
+            <span class="label-sm muted" id="map-track-name">&mdash;</span>
+          </div>
+          <span class="label-sm muted" id="map-legend-note">Click a driver dot to inspect</span>
+        </header>
+        <div class="map-wrap">
+          <canvas id="track-canvas"></canvas>
+          <div class="map-empty" id="map-empty">Waiting for a session&hellip;</div>
+        </div>
+        <footer class="card-foot">
+          <span class="label-sm muted">Click any driver dot on the circuit to inspect tires &amp; fuel</span>
+          <span class="mono-sm muted" id="map-clock">&mdash;</span>
+        </footer>
+      </section>
+
+      <section class="card drivers-card">
+        <header class="card-head">
+          <div>
+            <h2>Drivers</h2>
+            <span class="label-sm muted">Click row or use &#8593;/&#8595; keys to focus</span>
+          </div>
+          <label class="inline-toggle"><input type="checkbox" id="show-ai" checked><span>Show AI</span></label>
+        </header>
+        <div class="table-wrap">
+          <table class="data-table" id="drivers-table">
+            <thead>
+              <tr>
+                <th>Pos</th>
+                <th>Name</th>
+                <th>Car</th>
+                <th>Speed</th>
+                <th>RPM</th>
+                <th>Best lap</th>
+              </tr>
+            </thead>
+            <tbody id="drivers-tbody"></tbody>
+          </table>
+        </div>
+        <footer class="card-foot">
+          <span class="label-sm muted" id="session-best-line">SESSION BEST: &mdash;</span>
+          <span class="mono-sm muted" id="slots-line">&mdash;</span>
+        </footer>
+      </section>
+    </main>
+
+    <section class="card inspector-card" id="inspector">
+      <header class="card-head inspector-head">
+        <div class="driver-title">
+          <span class="pos-badge" id="inspector-pos">P&mdash;</span>
+          <h2 id="inspector-name">&mdash;</h2>
+          <span class="muted title-md" id="inspector-car">&mdash;</span>
+          <span class="badge-chip" id="inspector-source">&mdash;</span>
+        </div>
+        <div class="temp-scale">
+          <span class="label-sm muted">TEMP SCALE:</span>
+          <span class="mono-sm temp-optimal">75&ndash;88&deg;C</span>
+          <span class="mono-sm temp-warm">89&ndash;96&deg;C</span>
+          <span class="mono-sm temp-hot">97&ndash;103&deg;C</span>
+          <span class="mono-sm temp-critical">104&deg;C+</span>
+        </div>
+      </header>
+
+      <div class="inspector-body">
+        <div class="telemetry-strip">
+          <div class="stat"><span class="label-sm muted">SPEED</span><span class="mono-lg" id="ins-speed">0</span><span class="unit">km/h</span></div>
+          <div class="stat"><span class="label-sm muted">GEAR</span><span class="mono-lg" id="ins-gear">N</span></div>
+          <div class="stat"><span class="label-sm muted">RPM</span><span class="mono-lg" id="ins-rpm">0</span></div>
+          <div class="stat"><span class="label-sm muted">LAPS</span><span class="mono-lg" id="ins-laps">0</span></div>
+          <div class="stat"><span class="label-sm muted">LAST LAP</span><span class="mono-md" id="ins-last">--:--.---</span></div>
+          <div class="stat"><span class="label-sm muted">ENGINE TEMP</span><span class="mono-md" id="ins-engine">&mdash;</span></div>
+        </div>
+
+        <div class="car-telemetry" id="car-telemetry">
+          <div class="corner-stack corner-stack-left">
+            <div class="corner-block" data-corner="fl">
+              <div class="corner-title"><span class="corner-code">FL</span><span class="muted">&mdash; FRONT LEFT</span></div>
+              <div class="corner-row"><span class="label-sm muted">SURFACE</span><span class="mono-md" id="fl-surface">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">CORE</span><span class="mono-md" id="fl-core">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">BRAKE</span><span class="mono-md" id="fl-brake">&mdash;</span></div>
+            </div>
+            <div class="corner-block" data-corner="rl">
+              <div class="corner-title"><span class="corner-code">RL</span><span class="muted">&mdash; REAR LEFT</span></div>
+              <div class="corner-row"><span class="label-sm muted">SURFACE</span><span class="mono-md" id="rl-surface">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">CORE</span><span class="mono-md" id="rl-core">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">BRAKE</span><span class="mono-md" id="rl-brake">&mdash;</span></div>
+            </div>
+          </div>
+
+          <div class="car-diagram">
+            <svg class="car-shape" viewBox="0 0 140 340" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Car tyre telemetry diagram">
+              <path class="car-body" d="M70 6 C98 6 116 34 119 82 L122 246 C123 300 106 334 70 334 C34 334 17 300 18 246 L21 82 C24 34 42 6 70 6 Z"/>
+              <path class="car-glass" d="M46 84 L94 84 L110 142 L30 142 Z"/>
+              <rect class="car-roof" x="30" y="142" width="80" height="106"/>
+              <path class="car-glass" d="M30 248 L110 248 L94 292 L46 292 Z"/>
+              <line class="car-seam" x1="70" y1="84" x2="70" y2="292"/>
+            </svg>
+            <div class="wheel-box wheel-fl" id="fl-wear-box" title="Front left tyre life"><span id="fl-wear">&mdash;</span></div>
+            <div class="wheel-box wheel-fr" id="fr-wear-box" title="Front right tyre life"><span id="fr-wear">&mdash;</span></div>
+            <div class="wheel-box wheel-rl" id="rl-wear-box" title="Rear left tyre life"><span id="rl-wear">&mdash;</span></div>
+            <div class="wheel-box wheel-rr" id="rr-wear-box" title="Rear right tyre life"><span id="rr-wear">&mdash;</span></div>
+            <div class="car-center-box" title="Average tyre core temperature"><span class="mono-md" id="car-center-temp">&mdash;</span></div>
+          </div>
+
+          <div class="corner-stack corner-stack-right">
+            <div class="corner-block" data-corner="fr">
+              <div class="corner-title"><span class="corner-code">FR</span><span class="muted">&mdash; FRONT RIGHT</span></div>
+              <div class="corner-row"><span class="label-sm muted">SURFACE</span><span class="mono-md" id="fr-surface">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">CORE</span><span class="mono-md" id="fr-core">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">BRAKE</span><span class="mono-md" id="fr-brake">&mdash;</span></div>
+            </div>
+            <div class="corner-block" data-corner="rr">
+              <div class="corner-title"><span class="corner-code">RR</span><span class="muted">&mdash; REAR RIGHT</span></div>
+              <div class="corner-row"><span class="label-sm muted">SURFACE</span><span class="mono-md" id="rr-surface">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">CORE</span><span class="mono-md" id="rr-core">&mdash;</span></div>
+              <div class="corner-row"><span class="label-sm muted">BRAKE</span><span class="mono-md" id="rr-brake">&mdash;</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pedal-panel" aria-label="Pedal inputs">
+          <div class="pedal-col">
+            <span class="label-sm muted">THR</span>
+            <div class="pedal-track"><div class="pedal-fill pedal-gas" id="ins-gas-bar"></div></div>
+            <span class="mono-sm muted" id="ins-gas-val">&mdash;</span>
+          </div>
+          <div class="pedal-col">
+            <span class="label-sm muted">BRK</span>
+            <div class="pedal-track"><div class="pedal-fill pedal-brake" id="ins-brake-bar"></div></div>
+            <span class="mono-sm muted" id="ins-brake-val">&mdash;</span>
+          </div>
+        </div>
+
+        <div class="fuel-panel">
+          <div class="fuel-head">
+            <span class="label-sm muted">FUEL</span>
+            <span class="mono-sm muted" id="ins-fuel-max">&mdash;</span>
+          </div>
+          <div class="fuel-body">
+            <div class="fuel-gauge"><div class="fuel-fill" id="ins-fuel-bar"></div></div>
+            <div class="fuel-stats">
+              <div><span class="label-sm muted">QTY</span><span class="mono-md" id="ins-fuel">&mdash;</span></div>
+              <div><span class="label-sm muted">LAPS LEFT</span><span class="mono-md" id="ins-fuel-laps">&mdash;</span></div>
+              <div><span class="label-sm muted">L / LAP</span><span class="mono-sm" id="ins-fuel-per-lap">&mdash;</span></div>
+              <div><span class="label-sm muted">SECTORS</span><span class="mono-sm" id="ins-sectors">&mdash;</span></div>
+            </div>
+          </div>
+          <div class="inspector-note label-sm muted" id="inspector-note"></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ========================================================= COMPARE -->
+  <section class="view" id="view-compare" hidden>
+    <section class="card select-card">
+      <div class="select-row">
+        <div class="select-group">
+          <label class="label-sm muted" for="driver-a-select">Reference Driver</label>
+          <select id="driver-a-select"></select>
+        </div>
+        <span class="label-sm muted">VS</span>
+        <div class="select-group">
+          <label class="label-sm muted" for="driver-b-select">Comparison Driver</label>
+          <select id="driver-b-select"></select>
+        </div>
+      </div>
+      <div class="summary-row">
+        <div><span class="label-sm muted">LAP DELTA</span><span class="mono-lg" id="summary-delta">&mdash;</span></div>
+        <div><span class="label-sm muted">TOP SPEED</span><span class="mono-md" id="summary-speed">&mdash;</span></div>
+        <div><span class="label-sm muted">TRACE DATA</span><span class="mono-sm" id="summary-trace">&mdash;</span></div>
+      </div>
+    </section>
+
+    <main class="compare-grid">
+      <section class="card chart-card">
+        <header class="card-head">
+          <div>
+            <h2>Speed &amp; Throttle Telemetry Overlay</h2>
+            <p class="body-sm muted" id="compare-subtitle">Lap distance overlay</p>
+          </div>
+          <div class="legend">
+            <span class="label-sm"><span class="swatch swatch-a"></span><span id="legend-a">A</span></span>
+            <span class="label-sm"><span class="swatch swatch-b"></span><span id="legend-b">B</span></span>
+          </div>
+        </header>
+        <div class="chart-block">
+          <div class="chart-title"><span class="label-sm muted">Speed Trace (km/h)</span><span class="mono-sm muted" id="speed-range"></span></div>
+          <div class="chart-box"><svg id="speed-chart" viewBox="0 0 900 240" preserveAspectRatio="none"></svg></div>
+        </div>
+        <div class="chart-block">
+          <div class="chart-title"><span class="label-sm muted">Throttle &amp; Brake Input (%)</span><span class="mono-sm muted">0 &ndash; 100%</span></div>
+          <div class="chart-box"><svg id="input-chart" viewBox="0 0 900 200" preserveAspectRatio="none"></svg></div>
+        </div>
+      </section>
+
+      <section class="card sector-card">
+        <header class="card-head">
+          <div>
+            <h2>Sector &amp; Apex Breakdown</h2>
+            <p class="body-sm muted">Time gained or lost per sector (last completed lap)</p>
+          </div>
+        </header>
+        <div class="table-wrap">
+          <table class="data-table" id="sector-table">
+            <thead>
+              <tr><th>Sector</th><th id="col-a">A</th><th id="col-b">B</th><th>Delta</th></tr>
+            </thead>
+            <tbody id="sector-tbody"></tbody>
+          </table>
+        </div>
+        <div class="note-box">
+          <span class="label-sm muted">Engineer Note</span>
+          <p class="body-md" id="engineer-note">Select two drivers with LiveDashBridge traces to compare.</p>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ======================================================== STRATEGY -->
+  <section class="view" id="view-strategy" hidden>
+    <main class="strategy-grid">
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Fuel &amp; Pit Window Calculator</h2>
+            <p class="body-sm muted" id="strategy-car">Select a driver</p>
+          </div>
+        </header>
+        <div class="form-grid">
+          <label class="field"><span class="label-sm muted">Target Driver</span><select id="calc-driver"></select></label>
+          <label class="field"><span class="label-sm muted">Race Distance (Laps)</span><input id="calc-laps" type="number" min="1" max="200" value="25"></label>
+          <label class="field"><span class="label-sm muted">Fuel Burn (L / Lap)</span><input id="calc-burn" type="number" step="0.05" min="0.1" max="20" value="1.85"></label>
+          <label class="field"><span class="label-sm muted">Current Fuel (L)</span><input id="calc-current" type="number" step="0.5" min="0" max="200" value="22"></label>
+          <label class="field"><span class="label-sm muted">Laps Completed</span><input id="calc-lap-done" type="number" min="0" max="199" value="0"></label>
+          <label class="field"><span class="label-sm muted">Pit Lane Loss (sec)</span><input id="calc-pit-loss" type="number" step="0.5" min="0" max="120" value="18.5"></label>
+        </div>
+        <div class="calc-outputs">
+          <div class="calc-cell"><span class="label-sm muted">FUEL TO FINISH</span><span class="mono-lg" id="out-needed">&mdash;</span></div>
+          <div class="calc-cell"><span class="label-sm muted">FUEL TO ADD AT PIT</span><span class="mono-lg" id="out-add">&mdash;</span></div>
+          <div class="calc-cell"><span class="label-sm muted">REMAINING RANGE</span><span class="mono-md" id="out-range">&mdash;</span></div>
+          <div class="calc-cell"><span class="label-sm muted">TARGET PIT WINDOW</span><span class="mono-md" id="out-window">&mdash;</span></div>
+          <div class="calc-cell"><span class="label-sm muted">TANK CAPACITY</span><span class="mono-sm" id="out-tank">&mdash;</span></div>
+          <div class="calc-cell"><span class="label-sm muted">WORST TYRE LIFE</span><span class="mono-sm" id="out-wear">&mdash;</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Stint &amp; Tire Wear Projection</h2>
+            <p class="body-sm muted" id="strategy-subtitle">Computed from current fuel, burn rate and tyre wear</p>
+          </div>
+          <span class="mono-sm muted" id="strategy-verdict">&mdash;</span>
+        </header>
+        <div class="stint-block">
+          <div class="chart-title"><span class="label-sm muted" id="stint-label">Race Stint Split</span><span class="mono-sm muted" id="stint-summary">&mdash;</span></div>
+          <div class="stint-bar" id="stint-bar"></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="strategy-table">
+            <thead>
+              <tr><th>Strategy</th><th>Box Lap</th><th>Fuel Add</th><th>Min Tire Life</th><th>Est. Total Time</th></tr>
+            </thead>
+            <tbody id="strategy-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ========================================================= HISTORY -->
+  <section class="view" id="view-history" hidden>
+    <section class="card select-card">
+      <div class="select-row">
+        <div class="select-group wide">
+          <label class="label-sm muted" for="session-select">Session</label>
+          <select id="session-select"></select>
+        </div>
+        <button class="btn" id="history-refresh" type="button">Refresh</button>
+      </div>
+      <div class="summary-row">
+        <div><span class="label-sm muted">FASTEST LAP</span><span class="mono-md" id="hist-fastest">&mdash;</span></div>
+        <div><span class="label-sm muted">CLEAN LAPS</span><span class="mono-md" id="hist-clean">&mdash;</span></div>
+        <div><span class="label-sm muted">TOTAL LAPS</span><span class="mono-md" id="hist-total">&mdash;</span></div>
+      </div>
+    </section>
+
+    <main class="history-grid">
+      <section class="card chart-card">
+        <header class="card-head">
+          <div>
+            <h2>Lap Time Progression</h2>
+            <p class="body-sm muted" id="history-subtitle">Lap times by driver</p>
+          </div>
+          <div class="legend" id="history-legend"></div>
+        </header>
+        <div class="chart-box tall"><svg id="lap-chart" viewBox="0 0 900 280" preserveAspectRatio="none"></svg></div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Session Lap Log</h2>
+            <p class="body-sm muted">Completed laps from AssettoServer lap events</p>
+          </div>
+          <select id="driver-filter" aria-label="Filter laps by driver"><option value="all">All Drivers</option></select>
+        </header>
+        <div class="table-wrap scroll">
+          <table class="data-table" id="lap-log-table">
+            <thead>
+              <tr><th>Lap</th><th>Driver</th><th>Lap Time</th><th>S1</th><th>S2</th><th>S3</th><th>Status</th></tr>
+            </thead>
+            <tbody id="lap-log-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ========================================================= RACE CONTROL -->
+  <section class="view" id="view-race" hidden>
+    <section class="card race-head-card">
+      <header class="card-head">
+        <div>
+          <h2>Race Control</h2>
+          <p class="body-sm muted">Select track, cars and sessions, then launch. AssettoServer restarts with the new configuration.</p>
+        </div>
+        <span class="label-sm muted" id="race-current">&mdash;</span>
+      </header>
+    </section>
+
+    <main class="race-grid">
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Track &amp; Grid</h2>
+            <p class="body-sm muted" id="race-track-meta">Pick a track, layout and the cars drivers can choose.</p>
+          </div>
+        </header>
+        <div class="form-grid race-top-grid">
+          <label class="field"><span class="label-sm muted">Track &amp; Layout</span><select id="race-track"></select></label>
+          <label class="field"><span class="label-sm muted">Max Players</span><input id="race-max-players" type="number" min="1" max="24" value="6"><span class="label-sm muted" id="race-pit-note"></span></label>
+        </div>
+        <div class="race-cars-head">
+          <span class="label-sm muted">Cars (<span id="race-car-count">0</span> selected)</span>
+          <div class="race-cars-tools">
+            <input id="race-car-search" type="search" placeholder="Search cars&hellip;" aria-label="Search cars">
+            <button class="btn btn-small" id="race-cars-clear" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="race-car-list" id="race-car-list" role="group" aria-label="Available cars"></div>
+        <p class="label-sm muted" id="race-car-note">Selected cars fill the entry list; additional slots cycle the selected cars up to the layout's pit boxes.</p>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <div>
+            <h2>Sessions</h2>
+            <p class="body-sm muted">Enabled sessions run in order: Practice &rarr; Qualify &rarr; Race. Disabled sessions are skipped.</p>
+          </div>
+        </header>
+        <div class="race-session-list">
+          <div class="race-session" data-session="practice">
+            <label class="race-session-toggle"><input type="checkbox" id="race-practice-on" checked><span class="title-md">Practice</span></label>
+            <div class="race-session-inputs">
+              <label class="field"><span class="label-sm muted">Minutes</span><input id="race-practice-minutes" type="number" min="1" max="240" value="3"></label>
+            </div>
+          </div>
+          <div class="race-session" data-session="qualify">
+            <label class="race-session-toggle"><input type="checkbox" id="race-qualify-on" checked><span class="title-md">Qualify</span></label>
+            <div class="race-session-inputs">
+              <label class="field"><span class="label-sm muted">Minutes</span><input id="race-qualify-minutes" type="number" min="1" max="240" value="3"></label>
+            </div>
+          </div>
+          <div class="race-session" data-session="race">
+            <label class="race-session-toggle"><input type="checkbox" id="race-race-on" checked><span class="title-md">Race</span></label>
+            <div class="race-session-inputs">
+              <label class="field"><span class="label-sm muted">Laps</span><input id="race-race-laps" type="number" min="1" max="200" value="5"></label>
+              <label class="field"><span class="label-sm muted">Wait after winner (s)</span><input id="race-race-wait" type="number" min="0" max="600" value="60"></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="race-launch-box">
+          <label class="field"><span class="label-sm muted">Admin Token</span><input id="race-token" type="password" autocomplete="off" placeholder="RACE_ADMIN_TOKEN from server/.env"></label>
+          <div class="race-launch-row">
+            <button class="btn btn-launch" id="race-launch-btn" type="button">Launch Session</button>
+            <span class="mono-sm muted" id="race-status">Ready</span>
+          </div>
+          <p class="body-sm muted">Launch stops AssettoServer, writes <code>server_cfg.ini</code> and <code>entry_list.ini</code>, starts it again, waits for it to answer, then returns you to Live Pitwall. Connected drivers are disconnected.</p>
+        </div>
+      </section>
+    </main>
+  </section>
+
+</div>
+
+<script src="/static/js/track_map.js?v=20261217-racecontrol"></script>
+<script src="/static/js/app.js?v=20261217-racecontrol"></script>
+</body>
+</html>
+

@@ -1,0 +1,14 @@
+__pycache__/
+.venv/
+.env
+*.db
+*.db-wal
+*.db-shm
+client/LiveDashBridge/config.local.ini
+.pytest_cache/
+*.pyc
+
+# Car/track packs served to Content Manager are large and are not source.
+# The LiveDashBridge app zip is small and stays tracked.
+server/static/downloads/cars/*.zip
+server/static/downloads/tracks/*.zip
